@@ -13,6 +13,7 @@ concurrency:
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     services:
       postgres:
@@ -21,8 +22,6 @@ jobs:
           POSTGRES_USER: mngerp
           POSTGRES_PASSWORD: mngerp_test_password
           POSTGRES_DB: mngerp_test_db
-        ports:
-          - 5432:5432
         options: >-
           --health-cmd="pg_isready -U mngerp -d mngerp_test_db"
           --health-interval=5s
@@ -31,8 +30,6 @@ jobs:
 
       redis:
         image: redis:7-alpine
-        ports:
-          - 6379:6379
         options: >-
           --health-cmd="redis-cli ping"
           --health-interval=5s
@@ -63,8 +60,16 @@ jobs:
 
       - name: Lint with Ruff
         run: |
-          ruff check server tests
-          ruff format --check server tests
+          targets=""
+          for dir in server client tests; do
+            if [ -d "$dir" ]; then
+              targets="$targets $dir"
+            fi
+          done
+          if [ -n "$targets" ]; then
+            ruff check $targets
+            ruff format --check $targets
+          fi
 
       - name: Verify Alembic migrations
         run: |
@@ -73,15 +78,9 @@ jobs:
           alembic upgrade head
 
       - name: Run pytest
-        run: pytest -q --maxfail=1
-
-        - name: Lint with Ruff
-     run: |
-       TARGETS=""
-       for d in server client tests; do
-         [ -d "$d" ] && TARGETS="$TARGETS $d"
-       done
-       if [ -n "$TARGETS" ]; then
-         ruff check $TARGETS
-         ruff format --check $TARGETS
-       fi
+        run: |
+          if [ -d "tests" ]; then
+            pytest -q --maxfail=1
+          else
+            echo "No tests directory found; skipping pytest."
+          fi
