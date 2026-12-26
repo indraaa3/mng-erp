@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -13,7 +13,9 @@ class Account(TenantMixin, Base):
 
     code: Mapped[str] = mapped_column(String(32), nullable=False)
     name: Mapped[str] = mapped_column(String(160), nullable=False)
-    account_type: Mapped[str] = mapped_column(String(32), nullable=False)  # ASSET, LIABILITY, EQUITY, REVENUE, EXPENSE
+    account_type: Mapped[str] = mapped_column(
+        String(32), nullable=False
+    )  # ASSET, LIABILITY, EQUITY, REVENUE, EXPENSE
 
 
 class Journal(PostedDocumentMixin, Base):
@@ -39,11 +41,11 @@ class JournalLine(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     journal_id: Mapped[UUID] = mapped_column(ForeignKey("journals.id"), index=True, nullable=False)
     account_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
-    debit: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=Decimal("0"), nullable=False)
-    credit: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=Decimal("0"), nullable=False)
+    debit: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=Decimal(0), nullable=False)
+    credit: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=Decimal(0), nullable=False)
     description: Mapped[str] = mapped_column(String(255), default="", nullable=False)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
 
     journal: Mapped[Journal] = relationship(back_populates="lines")

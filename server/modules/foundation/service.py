@@ -2,11 +2,11 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
+from server.core.exceptions import UnauthorizedError
+from server.core.security import create_access_token, verify_password, verify_totp
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from server.core.exceptions import UnauthorizedError
-from server.core.security import create_access_token, verify_password, verify_totp
 from server.modules.foundation.models import AuditLog, Sequence, User
 
 

@@ -4,11 +4,11 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
+from server.core.exceptions import DomainError
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from server.core.base_model import DocStatus
-from server.core.exceptions import DomainError
 from server.modules.foundation.service import next_doc_number, write_audit_log
 from server.modules.tax_id.models import TaxInvoice, TaxRateConfig
 
@@ -98,15 +98,19 @@ def export_coretax_csv(
 
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["Direction", "NPWP_Partner", "Tax_Invoice_No", "Tax_Date", "DPP", "Tax_Amount"])
+    writer.writerow(
+        ["Direction", "NPWP_Partner", "Tax_Invoice_No", "Tax_Date", "DPP", "Tax_Amount"]
+    )
     for r in rows:
-        writer.writerow([
-            r.direction,
-            r.npwp_partner,
-            r.tax_invoice_no or "",
-            r.tax_date.isoformat(),
-            f"{r.dpp_amount:.2f}",
-            f"{r.tax_amount:.2f}",
-        ])
+        writer.writerow(
+            [
+                r.direction,
+                r.npwp_partner,
+                r.tax_invoice_no or "",
+                r.tax_date.isoformat(),
+                f"{r.dpp_amount:.2f}",
+                f"{r.tax_amount:.2f}",
+            ]
+        )
         r.coretax_exported = True
     return buf.getvalue()

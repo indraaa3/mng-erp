@@ -3,11 +3,10 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
+from server.modules.finance.service import JournalLineInput, post_journal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from server.core.exceptions import DomainError
-from server.modules.finance.service import JournalLineInput, post_journal
 from server.modules.fixed_assets.models import DepreciationLine, FixedAsset
 from server.modules.foundation.service import write_audit_log
 
@@ -98,13 +97,15 @@ def run_monthly_depreciation(
         if asset.accum_depreciation >= max_depreciable:
             asset.status = "FULLY_DEPRECIATED"
 
-        results.append({
-            "asset_id": str(asset.id),
-            "asset_code": asset.code,
-            "period_month": period_month,
-            "amount": str(amount),
-            "journal_id": str(journal.id),
-        })
+        results.append(
+            {
+                "asset_id": str(asset.id),
+                "asset_code": asset.code,
+                "period_month": period_month,
+                "amount": str(amount),
+                "journal_id": str(journal.id),
+            }
+        )
 
     if results:
         write_audit_log(

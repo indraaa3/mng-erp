@@ -1,9 +1,10 @@
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Iterator
+
+from server.core.exceptions import DomainError
 from sqlalchemy.orm import Session
 
 from server.core.base_model import DocStatus, PostedDocumentMixin
-from server.core.exceptions import DomainError
 
 
 @contextmanager
