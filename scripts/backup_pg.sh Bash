@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+BACKUP_DIR="${BACKUP_DIR:-./backups}"
+TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
+mkdir -p "$BACKUP_DIR"
+
+: "${POSTGRES_HOST:?Set POSTGRES_HOST}"
+: "${POSTGRES_PORT:?Set POSTGRES_PORT}"
+: "${POSTGRES_DB:?Set POSTGRES_DB}"
+: "${POSTGRES_USER:?Set POSTGRES_USER}"
+: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
+: "${BACKUP_PASSPHRASE:?Set BACKUP_PASSPHRASE for AES-256 encryption}"
+
+RAW_FILE="$BACKUP_DIR/mng_erp_${TIMESTAMP}.dump"
+ENC_FILE="${RAW_FILE}.enc"
+
+PGPASSWORD="$POSTGRES_PASSWORD" pg_dump \
+  -h "$POSTGRES_HOST" \
+  -p "$POSTGRES_PORT" \
+  -U "$POSTGRES_USER" \
+  -Fc \
+  -f "$RAW_FILE" \
+  "$POSTGRES_DB"
+
+openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
+  -in "$RAW_FILE" \
+  -out "$ENC_FILE" \
+  -pass "pass:${BACKUP_PASSPHRASE}"
+
+rm -f "$RAW_FILE"
+sha256sum "$ENC_FILE" > "${ENC_FILE}.sha256"
+echo "Backup terenkripsi siap: $ENC_FILE"
