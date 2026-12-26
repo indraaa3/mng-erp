@@ -1,26 +1,32 @@
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from server.core.config import settings
 from server.core.database import get_db
 from server.core.exceptions import DomainError
+from server.core.posting import atomic_tx
 from server.modules.finance.service import JournalLineInput, post_journal, reverse_journal
+from server.modules.fixed_assets.service import DepreciationAccountMap, run_monthly_depreciation
 from server.modules.hr.service import PayrollAccountMap, post_payroll_run
 from server.modules.pos.service import sync_offline_pos_order
 from server.modules.purchasing.service import GoodsReceiptAccountMap, post_goods_receipt
 from server.modules.sales.service import SalesInvoiceAccountMap
-from sqlalchemy.orm import Session
-
-from server.core.config import settings
-from server.core.posting import atomic_tx
-from server.modules.fixed_assets.service import DepreciationAccountMap, run_monthly_depreciation
 from server.modules.tax_id.service import create_tax_invoice, export_coretax_csv
 
 DbSession = Annotated[Session, Depends(get_db)]
+
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
+INDEX_FILE = STATIC_DIR / "index.html"
 
 app = FastAPI(title=settings.app_name, version="0.2.0")
 
@@ -110,6 +116,27 @@ class DepreciationRunRequest(BaseModel):
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "app": settings.app_name}
+
+
+if STATIC_DIR.is_dir():
+    existing_paths = {getattr(route, "path", None) for route in app.routes}
+    if "/static" not in existing_paths:
+        app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    @app.get("/app", include_in_schema=False)
+    def serve_app() -> FileResponse:
+        if not INDEX_FILE.is_file():
+            raise HTTPException(status_code=404, detail="index.html tidak ditemukan.")
+        return FileResponse(path=str(INDEX_FILE), media_type="text/html; charset=utf-8")
+
+    @app.get("/", include_in_schema=False)
+    def serve_root():
+        if not INDEX_FILE.is_file():
+            return JSONResponse(
+                status_code=200,
+                content={"app": settings.app_name, "health": "/health", "docs": "/docs"},
+            )
+        return FileResponse(path=str(INDEX_FILE), media_type="text/html; charset=utf-8")
 
 
 @app.post("/api/v1/finance/journals")
