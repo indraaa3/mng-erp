@@ -74,3 +74,14 @@ jobs:
 
       - name: Run pytest
         run: pytest -q --maxfail=1
+
+        - name: Lint with Ruff
+     run: |
+       TARGETS=""
+       for d in server client tests; do
+         [ -d "$d" ] && TARGETS="$TARGETS $d"
+       done
+       if [ -n "$TARGETS" ]; then
+         ruff check $TARGETS
+         ruff format --check $TARGETS
+       fi
