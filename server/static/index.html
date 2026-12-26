@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MNG ERP</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --fg:#f8fafc; --muted:#94a3b8; --acc:#22c55e; --warn:#f59e0b; }
+    body { margin:0; font-family:system-ui,Segoe UI,sans-serif; background:var(--bg); color:var(--fg); }
+    header { display:flex; gap:12px; align-items:center; padding:12px 18px; background:#020617; border-bottom:1px solid #334155; }
+    .tabs button { background:transparent; color:var(--muted); border:1px solid #334155; padding:6px 12px; border-radius:6px; cursor:pointer; }
+    .tabs button.active { background:var(--acc); color:#052e16; border-color:var(--acc); font-weight:700; }
+    main { max-width:1100px; margin:18px auto; padding:0 16px; display:grid; gap:16px; }
+    .card { background:var(--card); border:1px solid #334155; border-radius:10px; padding:16px; }
+    .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    input, select, button { padding:8px 10px; border-radius:6px; border:1px solid #475569; background:#0f172a; color:var(--fg); }
+    button.primary { background:var(--acc); color:#052e16; border:none; font-weight:700; cursor:pointer; }
+    table { width:100%; border-collapse:collapse; margin-top:10px; font-size:14px; }
+    th, td { border-bottom:1px solid #334155; padding:8px; text-align:left; }
+    .pill { padding:2px 8px; border-radius:999px; font-size:12px; background:#334155; }
+    .ok { background:#14532d; color:#86efac; }
+    .off { background:#451a03; color:#fcd34d; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>MNG ERP</strong>
+    <span id="netStatus" class="pill off">Offline Queue: 0</span>
+    <div class="tabs">
+      <button class="active" data-tab="pos">Kasir / POS</button>
+      <button data-tab="admin">Admin &amp; Keuangan</button>
+      <button data-tab="pricing">Kalkulator HPP</button>
+    </div>
+    <div style="margin-left:auto" class="row">
+      <input id="apiUrl" value="" placeholder="Base URL (kosong = origin)" style="width:180px" />
+      <input id="token" type="password" placeholder="Bearer Token" style="width:170px" />
+      <button id="checkHealth">Cek /health</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="tab-pos" class="card">
+      <h3>POS &amp; Sinkronisasi Offline</h3>
+      <div class="row">
+        <input id="sku" placeholder="SKU / Nama Barang" />
+        <input id="qty" type="number" value="1" min="1" style="width:80px" />
+        <input id="price" type="number" value="25000" min="0" style="width:120px" />
+        <button class="primary" id="addCart">Tambah</button>
+        <button id="syncPos">Sync Sekarang</button>
+      </div>
+      <table>
+        <thead><tr><th>Item</th><th>Qty</th><th>Harga</th><th>Subtotal</th></tr></thead>
+        <tbody id="cartBody"></tbody>
+      </table>
+      <p>Total: <strong id="cartTotal">0</strong></p>
+      <pre id="posLog" style="white-space:pre-wrap;color:var(--muted)"></pre>
+    </section>
+
+    <section id="tab-admin" class="card" style="display:none">
+      <h3>Admin, Jurnal &amp; Modul</h3>
+      <div class="row">
+        <button id="loadDocs">Buka /docs</button>
+        <button id="testJournal">Uji Jurnal Seimbang</button>
+      </div>
+      <pre id="adminLog" style="white-space:pre-wrap;color:var(--muted)"></pre>
+    </section>
+
+    <section id="tab-pricing" class="card" style="display:none">
+      <h3>Kalkulator Harga Jual (HPP + Margin)</h3>
+      <div class="row">
+        <input id="hpp" type="number" placeholder="HPP per unit" value="15000" />
+        <input id="overhead" type="number" placeholder="Biaya operasional/unit" value="3000" />
+        <input id="margin" type="number" placeholder="Margin (%)" value="30" />
+        <button class="primary" id="calcPrice">Hitung</button>
+      </div>
+      <p id="priceOut" style="margin-top:12px"></p>
+    </section>
+  </main>
+
+  <script>
+    const QUEUE_KEY = "mng_pos_queue_v1";
+    let cart = [];
+    const base = () => (document.getElementById("apiUrl").value || location.origin).replace(/\/$/, "");
+    const headers = () => {
+      const h = { "Content-Type": "application/json" };
+      const t = document.getElementById("token").value.trim();
+      if (t) h["Authorization"] = "Bearer " + t;
+      return h;
+    };
+    const getQueue = () => JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]");
+    const setQueue = (q) => {
+      localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
+      const el = document.getElementById("netStatus");
+      el.textContent = "Offline Queue: " + q.length;
+      el.className = "pill " + (q.length ? "off" : "ok");
+    };
+    setQueue(getQueue());
+
+    document.querySelectorAll(".tabs button").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".tabs button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        ["pos","admin","pricing"].forEach(t => {
+          document.getElementById("tab-"+t).style.display = (btn.dataset.tab === t) ? "block" : "none";
+        });
+      };
+    });
+
+    function renderCart() {
+      const body = document.getElementById("cartBody");
+      body.innerHTML = "";
+      let total = 0;
+      for (const it of cart) {
+        const sub = it.qty * it.price;
+        total += sub;
+        body.innerHTML += `<tr><td>${it.sku}</td><td>${it.qty}</td><td>${it.price}</td><td>${sub}</td></tr>`;
+      }
+      document.getElementById("cartTotal").textContent = total.toLocaleString("id-ID");
+    }
+
+    document.getElementById("addCart").onclick = () => {
+      const sku = document.getElementById("sku").value.trim() || "ITEM-01";
+      const qty = Number(document.getElementById("qty").value || 1);
+      const price = Number(document.getElementById("price").value || 0);
+      cart.push({ sku, qty, price });
+      renderCart();
+    };
+
+    document.getElementById("syncPos").onclick = async () => {
+      if (!cart.length && !getQueue().length) return;
+      const order = {
+        client_order_uuid: crypto.randomUUID(),
+        items: cart,
+        created_at: new Date().toISOString()
+      };
+      const queue = getQueue();
+      if (cart.length) queue.push(order);
+      setQueue(queue);
+
+      const remaining = [];
+      for (const item of queue) {
+        try {
+          const res = await fetch(base() + "/api/v1/pos/sync", {
+            method: "POST", headers: headers(), body: JSON.stringify(item)
+          });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+        } catch (e) {
+          remaining.push(item);
+        }
+      }
+      setQueue(remaining);
+      cart = [];
+      renderCart();
+      document.getElementById("posLog").textContent = remaining.length
+        ? "Sebagian masih di antrean offline (" + remaining.length + " order)."
+        : "Semua order tersinkron ke /api/v1/pos/sync.";
+    };
+
+    document.getElementById("checkHealth").onclick = async () => {
+      try {
+        const res = await fetch(base() + "/health");
+        alert("Health: " + res.status + " " + await res.text());
+      } catch (e) { alert("Gagal konek: " + e.message); }
+    };
+
+    document.getElementById("loadDocs").onclick = () => window.open(base() + "/docs", "_blank");
+
+    document.getElementById("testJournal").onclick = async () => {
+      const payload = {
+        memo: "UI smoke journal",
+        lines: [
+          { account: "1101", debit: 100000, credit: 0 },
+          { account: "4101", debit: 0, credit: 100000 }
+        ]
+      };
+      const res = await fetch(base() + "/api/v1/finance/journals", {
+        method: "POST", headers: headers(), body: JSON.stringify(payload)
+      });
+      document.getElementById("adminLog").textContent = res.status + "\n" + await res.text();
+    };
+
+    document.getElementById("calcPrice").onclick = () => {
+      const cost = Number(document.getElementById("hpp").value || 0) + Number(document.getElementById("overhead").value || 0);
+      const margin = Number(document.getElementById("margin").value || 0) / 100;
+      const sell = margin < 1 ? cost / (1 - margin) : cost;
+      document.getElementById("priceOut").textContent =
+        `Modal total: Rp ${cost.toLocaleString("id-ID")} | Rekomendasi jual: Rp ${Math.round(sell).toLocaleString("id-ID")}`;
+    };
+  </script>
+</body>
+</html>
