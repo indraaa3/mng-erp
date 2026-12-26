@@ -1,0 +1,64 @@
+name: Build Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify installer script exists
+        shell: pwsh
+        run: |
+          if (-not (Test-Path ".\installer\mng-erp.iss")) {
+            throw "File .\installer\mng-erp.iss tidak ditemukan."
+          }
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Compile MNG-ERP-Setup.exe
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $iscc = $cmd.Source }
+          }
+          if (-not $iscc) {
+            throw "ISCC.exe tidak ditemukan setelah instalasi Inno Setup."
+          }
+
+          & $iscc ".\installer\mng-erp.iss"
+
+          $outExe = ".\dist-installer\MNG-ERP-Setup.exe"
+          if (-not (Test-Path $outExe)) {
+            throw "Build selesai tetapi $outExe tidak terbentuk."
+          }
+          Get-Item $outExe | Format-List Name, Length, LastWriteTime
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MNG-ERP-Setup-Windows
+          path: dist-installer/MNG-ERP-Setup.exe
+          if-no-files-found: error
+
+      - name: Publish to GitHub Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist-installer/MNG-ERP-Setup.exe
